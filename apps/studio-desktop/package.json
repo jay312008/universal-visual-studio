@@ -1,0 +1,9 @@
+{
+  "name": "@studio/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Lightweight Windows 11 desktop launcher for Universal AI Visual & Animation Studio (low-RAM CPU-friendly)",
+  "scripts": {
+    "build": "echo \"Desktop launcher ready (PowerShell/Batch bootstrapper)\""
+  }
+}

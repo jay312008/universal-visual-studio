@@ -1,0 +1,27 @@
+{
+  "name": "universal-visual-studio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal AI Visual & Animation Studio — standalone extensible AI-operated visual creation and animation platform",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev:local": "pnpm --filter @studio/local-runtime dev",
+    "dev:cloud": "pnpm --filter @studio/cloud-api dev",
+    "dev:web": "pnpm --filter @studio/web dev",
+    "mcp:stdio": "pnpm --filter @studio/mcp-server start:stdio",
+    "cli": "pnpm --filter @studio/cli start --"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

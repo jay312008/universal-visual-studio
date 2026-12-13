@@ -1,0 +1,17 @@
+{
+  "name": "@studio/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "bin": {
+    "studio-cli": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@studio/agent-protocol": "workspace:*",
+    "@studio/core": "workspace:*"
+  }
+}

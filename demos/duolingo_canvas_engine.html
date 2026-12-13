@@ -1,0 +1,789 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duolingo-Class Pure Canvas 2D Skeletal Engine (Zero Image, Zero SVG)</title>
+<style>
+  :root {
+    --bg: #131f24; --card: #1a2b34; --border: #2b414d;
+    --green: #58cc02; --green-d: #46a302; --gold: #ffc800; --orange: #ff9600;
+    --text: #ffffff; --muted: #9eb4c0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px; background: var(--bg); color: var(--text);
+    font-family: 'Nunito', 'DIN Round Pro', system-ui, -apple-system, sans-serif;
+    display: flex; justify-content: center;
+  }
+  .card {
+    width: 100%; max-width: 640px; background: var(--card);
+    border: 2px solid var(--border); border-radius: 22px; overflow: hidden;
+    box-shadow: 0 22px 54px rgba(0,0,0,0.48);
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 16px; border-bottom: 2px solid var(--border); gap: 8px; flex-wrap: wrap;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 11px; border-radius: 999px; font-weight: 800; font-size: 12px;
+  }
+  .pill-green { background: rgba(88,204,2,0.16); color: var(--green); border: 2px solid rgba(88,204,2,0.42); }
+  .pill-gold { background: rgba(255,200,0,0.15); color: var(--gold); border: 2px solid rgba(255,200,0,0.4); }
+
+  .canvas-wrap {
+    position: relative; width: 100%; height: 390px; background: #131f24; cursor: crosshair;
+  }
+  canvas { width: 100%; height: 100%; display: block; }
+
+  .footer {
+    padding: 14px 16px 16px; border-top: 2px solid var(--border);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .meta { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+  .title { font-size: 16px; font-weight: 800; color: var(--green); }
+  .sub { font-size: 12px; color: var(--muted); }
+  .btn-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+  .duo-btn {
+    padding: 9px 4px; border-radius: 12px; border: 2px solid var(--border); border-bottom-width: 4px;
+    background: #20343f; color: var(--text); font-weight: 800; font-size: 12px; cursor: pointer;
+    transition: transform 70ms ease, background 150ms ease;
+  }
+  .duo-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+  .duo-btn.active { background: var(--green); border-color: var(--green-d); color: #131f24; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="topbar">
+      <span class="pill pill-green">PURE CANVAS 2D ENGINE</span>
+      <span style="font-weight:800;font-size:12px;color:var(--muted);">Zero Images · Zero SVG · Spring Physics</span>
+      <span class="pill pill-gold">60 FPS</span>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="stage"></canvas>
+    </div>
+
+    <div class="footer">
+      <div class="meta">
+        <span class="title" id="mode-title">Walking — Procedural Skeletal Stride</span>
+        <span class="sub">Move cursor over stage for live eye tracking</span>
+      </div>
+      <div class="btn-row">
+        <button class="duo-btn active" data-mode="walk">Walk</button>
+        <button class="duo-btn" data-mode="run">Run</button>
+        <button class="duo-btn" data-mode="fly">Fly</button>
+        <button class="duo-btn" data-mode="happy">Happy</button>
+        <button class="duo-btn" data-mode="wave">Wave</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const titleEl = document.getElementById('mode-title');
+
+  const W = 640, H = 390;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  // State machine & smooth pose blending (Rive-style)
+  let mode = 'walk';
+  const titles = {
+    walk: 'Walking — Procedural Skeletal Stride',
+    run: 'Running — Forward Sprint, Pumping Wings & Dust',
+    fly: 'Flying — Full Wing Flaps, Drifting Clouds & Wind',
+    happy: 'Lesson Complete! — Jump, Confetti & Happy Eyes',
+    wave: 'Hello! — Waving Wing, Breathing & Cursor Eye Tracking'
+  };
+  document.querySelectorAll('.duo-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mode = btn.getAttribute('data-mode');
+      titleEl.textContent = titles[mode];
+      document.querySelectorAll('.duo-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      if (mode === 'happy') spawnConfettiBurst();
+    });
+  });
+
+  // Live cursor eye tracking
+  let pointerX = W * 0.65, pointerY = H * 0.42;
+  canvas.addEventListener('pointermove', (e) => {
+    const r = canvas.getBoundingClientRect();
+    pointerX = ((e.clientX - r.left) / r.width) * W;
+    pointerY = ((e.clientY - r.top) / r.height) * H;
+  });
+
+  // Smoothly blended bone pose object
+  const cur = {
+    bodyY: 0, bodyRot: 0, sx: 1, sy: 1,
+    headRot: 0, beakOpen: 0.35, happyEyes: 0,
+    fWingRot: 0, bWingRot: 0,
+    fLegRot: 0, fLegLift: 0, bLegRot: 0, bLegLift: 0,
+    tailRot: 0, skyBlend: 0, sunburstAlpha: 0
+  };
+
+  // Spring physics for scarf tail & feather tuft
+  const scarfSpring = { angle: 0, vel: 0 };
+  const tuftSpring = { angle: 0, vel: 0 };
+  let prevBodyY = 0;
+
+  // Real-time particle pools (dust, confetti, clouds, speed lines)
+  const dust = [];
+  const confetti = [];
+  const clouds = [
+    { x: 140, y: 66, w: 108, h: 28, sp: 68 },
+    { x: 430, y: 128, w: 84, h: 22, sp: 95 },
+    { x: 580, y: 210, w: 126, h: 30, sp: 54 },
+  ];
+  const speedLines = [
+    { x: 200, y: 88, len: 74, sp: 460 },
+    { x: 480, y: 174, len: 98, sp: 560 },
+    { x: 320, y: 266, len: 62, sp: 410 },
+  ];
+
+  function spawnConfettiBurst() {
+    const colors = ['#ffc800', '#58cc02', '#1cb0f6', '#ff9600', '#ce82ff', '#ff4b4b'];
+    for (let i = 0; i < 28; i++) {
+      const ang = -Math.PI * 0.9 + Math.random() * Math.PI * 0.8;
+      const spd = 140 + Math.random() * 210;
+      confetti.push({
+        x: W / 2 + (Math.random() - 0.5) * 40,
+        y: 195 + (Math.random() - 0.5) * 30,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 60,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 12,
+        size: 6 + Math.random() * 6,
+        color: colors[i % colors.length],
+        life: 1.0
+      });
+    }
+  }
+
+  let roadOffset = 0;
+  let lastTime = performance.now();
+  let t = 0;
+  let happyBurstTimer = 0;
+  let dustTimer = 0;
+
+  function lerp(a, b, k) { return a + (b - a) * k; }
+
+  function computeTargetPose(time) {
+    const p = {
+      bodyY: 0, bodyRot: 0, sx: 1, sy: 1,
+      headRot: 0, beakOpen: 0.35, happyEyes: 0,
+      fWingRot: 0.15, bWingRot: -0.15,
+      fLegRot: 0, fLegLift: 0, bLegRot: 0, bLegLift: 0,
+      tailRot: 0, skyBlend: 0, sunburstAlpha: 0
+    };
+
+    if (mode === 'walk') {
+      const w = time * 7.6;
+      const s = Math.sin(w);
+      const c = Math.cos(w);
+      p.bodyY = -Math.abs(s) * 9 + 2;
+      p.bodyRot = 0.08 + Math.sin(w * 2) * 0.03;
+      p.headRot = -0.05 + Math.cos(w) * 0.05;
+      p.fLegRot = s * 0.56;
+      p.fLegLift = Math.max(0, -c) * 14;
+      p.bLegRot = -s * 0.56;
+      p.bLegLift = Math.max(0, c) * 14;
+      p.fWingRot = -s * 0.45 + 0.12;
+      p.bWingRot = s * 0.45 - 0.12;
+      p.tailRot = Math.sin(w) * 0.22;
+      p.beakOpen = 0.3;
+    } else if (mode === 'run') {
+      const w = time * 14.2;
+      const s = Math.sin(w);
+      const c = Math.cos(w);
+      p.bodyY = -Math.abs(s) * 18 + 3;
+      p.bodyRot = 0.26 + Math.sin(w * 2) * 0.04;
+      p.sx = 1 + (Math.abs(s) < 0.35 ? 0.05 : -0.04);
+      p.sy = 1 / p.sx;
+      p.headRot = -0.18 + Math.cos(w) * 0.06;
+      p.fLegRot = s * 0.84;
+      p.fLegLift = Math.max(0, -c) * 22;
+      p.bLegRot = -s * 0.84;
+      p.bLegLift = Math.max(0, c) * 22;
+      p.fWingRot = -s * 0.72 + 0.25;
+      p.bWingRot = s * 0.72 - 0.25;
+      p.tailRot = -0.35 + Math.sin(w) * 0.16;
+      p.beakOpen = 0.65;
+    } else if (mode === 'fly') {
+      const f = time * 18.0;
+      const flap = Math.sin(f);
+      p.bodyY = -72 + Math.sin(time * 4.2) * 12;
+      p.bodyRot = 0.24 + Math.sin(time * 4.2) * 0.05;
+      p.headRot = -0.22;
+      p.fWingRot = -0.15 + flap * 1.05;
+      p.bWingRot = -0.25 - flap * 0.95;
+      p.fLegRot = 0.62 + Math.sin(time * 6) * 0.12;
+      p.bLegRot = 0.52 + Math.cos(time * 6) * 0.12;
+      p.fLegLift = 6; p.bLegLift = 6;
+      p.tailRot = -0.25 + Math.sin(time * 8) * 0.14;
+      p.beakOpen = 0.5;
+      p.skyBlend = 1;
+    } else if (mode === 'happy') {
+      const cycle = (time * 0.78) % 1;
+      p.sunburstAlpha = 0.24;
+      p.tailRot = Math.sin(time * 22) * 0.32;
+      if (cycle < 0.16) {
+        const k = Math.sin((cycle / 0.16) * Math.PI);
+        p.bodyY = 10 * k; p.sx = 1 + 0.15 * k; p.sy = 1 - 0.16 * k;
+        p.fWingRot = 0.45 * k; p.bWingRot = -0.45 * k;
+      } else if (cycle < 0.66) {
+        const k = Math.sin(((cycle - 0.16) / 0.50) * Math.PI);
+        p.bodyY = -64 * k;
+        p.bodyRot = Math.sin(((cycle - 0.16) / 0.50) * Math.PI * 2) * 0.12;
+        p.sx = 1 - 0.09 * k; p.sy = 1 + 0.11 * k;
+        p.fWingRot = -1.15 - Math.sin(time * 26) * 0.32;
+        p.bWingRot = -1.25 + Math.sin(time * 26) * 0.32;
+        p.fLegRot = Math.sin(time * 20) * 0.48;
+        p.bLegRot = -Math.sin(time * 20) * 0.48;
+        p.fLegLift = 6; p.bLegLift = 6;
+        p.happyEyes = 1;
+        p.beakOpen = 0.95;
+      } else {
+        const k = Math.sin(((cycle - 0.66) / 0.34) * Math.PI);
+        p.bodyY = 8 * k; p.sx = 1 + 0.13 * k; p.sy = 1 - 0.14 * k;
+        p.fWingRot = -0.3; p.bWingRot = 0.2;
+      }
+    } else if (mode === 'wave') {
+      const b = Math.sin(time * 3.0);
+      p.bodyY = b * 3;
+      p.sx = 1 + b * 0.02; p.sy = 1 - b * 0.02;
+      p.headRot = Math.sin(time * 2.1) * 0.08;
+      p.bWingRot = -1.55 + Math.sin(time * 12) * 0.38; // waving raised far wing!
+      p.fWingRot = 0.18 + b * 0.06;
+      p.tailRot = Math.sin(time * 3.5) * 0.14;
+      p.beakOpen = 0.42;
+    }
+    return p;
+  }
+
+  // Procedural drawing helpers (100% Canvas 2D Bezier + Cel-Shading)
+  function drawWing(isBack) {
+    ctx.save();
+    const fill = isBack ? '#348a04' : '#58cc02';
+    const hi = isBack ? '#429e07' : '#7ae823';
+    const stroke = '#1f5403';
+
+    ctx.beginPath();
+    ctx.moveTo(-12, -10);
+    ctx.bezierCurveTo(14, -18, 30, 8, 26, 46);
+    ctx.bezierCurveTo(22, 66, 6, 76, -6, 66);
+    ctx.bezierCurveTo(-18, 72, -26, 56, -20, 42);
+    ctx.bezierCurveTo(-28, 30, -24, 4, -12, -10);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Inner feather highlight
+    ctx.beginPath();
+    ctx.ellipse(2, 16, 10, 22, -0.15, 0, Math.PI * 2);
+    ctx.fillStyle = hi;
+    ctx.globalAlpha = 0.45;
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function drawLeg(isBack) {
+    ctx.save();
+    const legCol = isBack ? '#d98200' : '#ff9600';
+    const shoeCol = isBack ? '#1477a8' : '#1cb0f6';
+    const stroke = '#13242b';
+
+    // Ankle stem
+    ctx.beginPath();
+    ctx.roundRect(-6, -4, 12, 34, 6);
+    ctx.fillStyle = legCol;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Chunky Duolingo-style sneaker pointing RIGHT (+X)
+    ctx.beginPath();
+    ctx.moveTo(-11, 24);
+    ctx.lineTo(14, 24);
+    ctx.quadraticCurveTo(28, 24, 28, 37);
+    ctx.lineTo(-13, 37);
+    ctx.quadraticCurveTo(-16, 30, -11, 24);
+    ctx.closePath();
+    ctx.fillStyle = shoeCol;
+    ctx.fill();
+    ctx.stroke();
+
+    // Crisp white sole
+    ctx.beginPath();
+    ctx.roundRect(-13, 34, 41, 6, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // Laces
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(6, 26); ctx.lineTo(11, 29);
+    ctx.moveTo(12, 26); ctx.lineTo(17, 29);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTail() {
+    ctx.save();
+    const stroke = '#1f5403';
+    for (let i = -1; i <= 1; i++) {
+      ctx.save();
+      ctx.rotate(i * 0.28);
+      ctx.beginPath();
+      ctx.ellipse(-26, 0, 26, 12, 0, 0, Math.PI * 2);
+      ctx.fillStyle = i === 0 ? '#7ae823' : '#46a302';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = stroke;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawScarfTail(springAngle) {
+    ctx.save();
+    ctx.rotate(springAngle);
+    const stroke = '#8f3f00';
+    // Lower ribbon
+    ctx.beginPath();
+    ctx.moveTo(0, 2);
+    ctx.quadraticCurveTo(-24, 16, -48, 20);
+    ctx.lineTo(-42, 6);
+    ctx.quadraticCurveTo(-20, 4, 0, -4);
+    ctx.closePath();
+    ctx.fillStyle = '#e67600';
+    ctx.fill();
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Upper ribbon
+    ctx.beginPath();
+    ctx.moveTo(0, -2);
+    ctx.quadraticCurveTo(-28, -10, -56, -2);
+    ctx.lineTo(-46, 10);
+    ctx.quadraticCurveTo(-22, 6, 0, 5);
+    ctx.closePath();
+    ctx.fillStyle = '#ff9600';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawTorso() {
+    ctx.save();
+    const grad = ctx.createRadialGradient(10, -18, 12, 0, 0, 66);
+    grad.addColorStop(0, '#72e014');
+    grad.addColorStop(1, '#46a302');
+
+    // Plump oval owl body
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 50, 58, 0.04, 0, Math.PI * 2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#1f5403';
+    ctx.stroke();
+
+    // Soft mint-lime belly patch (shifted slightly right for 3/4 right profile)
+    ctx.beginPath();
+    ctx.ellipse(14, 10, 31, 38, 0.06, 0, Math.PI * 2);
+    ctx.fillStyle = '#b9f569';
+    ctx.fill();
+
+    // Belly feather scallops
+    ctx.strokeStyle = '#7cd420';
+    ctx.lineWidth = 2.8;
+    ctx.lineCap = 'round';
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.arc(14 + i * 13, 6, 6, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
+
+    // Tangerine aviator scarf collar
+    ctx.beginPath();
+    ctx.ellipse(2, -44, 42, 13, 0.04, 0, Math.PI * 2);
+    ctx.fillStyle = '#ff9600';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#8f3f00';
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawHead(headWorldX, headWorldY, time) {
+    ctx.save();
+    const stroke = '#1f5403';
+
+    // Spring-physics top feather crest
+    ctx.save();
+    ctx.translate(-4, -84);
+    ctx.rotate(tuftSpring.angle);
+    ctx.beginPath();
+    ctx.ellipse(-6, -12, 8, 17, -0.3, 0, Math.PI * 2);
+    ctx.ellipse(6, -10, 7, 14, 0.25, 0, Math.PI * 2);
+    ctx.fillStyle = '#58cc02';
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+    ctx.restore();
+
+    // Ear tufts
+    ctx.beginPath();
+    ctx.moveTo(-40, -56); ctx.quadraticCurveTo(-50, -90, -20, -76);
+    ctx.moveTo(26, -64); ctx.quadraticCurveTo(44, -92, 46, -54);
+    ctx.fillStyle = '#46a302';
+    ctx.fill();
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Main round Duolingo owl head
+    const hGrad = ctx.createRadialGradient(8, -56, 10, 0, -44, 58);
+    hGrad.addColorStop(0, '#78e617');
+    hGrad.addColorStop(1, '#4db502');
+    ctx.beginPath();
+    ctx.ellipse(2, -44, 52, 46, 0, 0, Math.PI * 2);
+    ctx.fillStyle = hGrad;
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+
+    // Lighter owl facial mask (heart/goggle shape shifted right for 3/4 view)
+    ctx.beginPath();
+    ctx.ellipse(-2, -42, 24, 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(30, -43, 21, 23, 0, 0, Math.PI * 2);
+    ctx.fillStyle = '#c2f779';
+    ctx.fill();
+
+    // Cheek blush
+    ctx.fillStyle = 'rgba(255, 120, 120, 0.42)';
+    ctx.beginPath(); ctx.ellipse(-12, -24, 8, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(42, -25, 6.5, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Cursor tracking pupil offset
+    const dx = pointerX - headWorldX;
+    const dy = pointerY - (headWorldY - 44);
+    const dist = Math.hypot(dx, dy) || 1;
+    const lookX = (dx / dist) * Math.min(4.2, dist * 0.025);
+    const lookY = (dy / dist) * Math.min(3.5, dist * 0.025);
+
+    const blinkPhase = time % 3.4;
+    const isBlink = blinkPhase > 3.22 && blinkPhase < 3.35;
+    const showHappyArcs = cur.happyEyes > 0.5;
+
+    // Draw both eyes (Left = near eye, Right = far 3/4 eye)
+    const eyes = [
+      { cx: -1, cy: -44, rx: 16, ry: 18, pr: 9.5 },
+      { cx: 31, cy: -45, rx: 13.5, ry: 17, pr: 8.2 }
+    ];
+    for (const e of eyes) {
+      if (showHappyArcs || isBlink) {
+        ctx.beginPath();
+        ctx.strokeStyle = '#13242b';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        if (showHappyArcs) {
+          ctx.moveTo(e.cx - e.rx * 0.72, e.cy + 2);
+          ctx.quadraticCurveTo(e.cx, e.cy - 14, e.cx + e.rx * 0.72, e.cy + 2);
+        } else {
+          ctx.moveTo(e.cx - e.rx * 0.75, e.cy);
+          ctx.quadraticCurveTo(e.cx, e.cy + 5, e.cx + e.rx * 0.75, e.cy);
+        }
+        ctx.stroke();
+      } else {
+        // White sclera
+        ctx.beginPath();
+        ctx.ellipse(e.cx, e.cy, e.rx, e.ry, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 2.8;
+        ctx.strokeStyle = '#1f5403';
+        ctx.stroke();
+
+        // Dark glossy pupil tracking cursor
+        ctx.beginPath();
+        ctx.ellipse(e.cx + 2 + lookX, e.cy + lookY, e.pr * 0.88, e.pr * 1.05, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#13242b';
+        ctx.fill();
+
+        // Crisp double catchlights
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath(); ctx.arc(e.cx + 5 + lookX * 0.7, e.cy - 4 + lookY * 0.7, 3.4, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(e.cx + lookX * 0.7, e.cy + 4 + lookY * 0.7, 1.6, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // Expressive Golden Beak (facing RIGHT)
+    const open = cur.beakOpen;
+    // Lower beak / happy open mouth
+    if (open > 0.1) {
+      ctx.beginPath();
+      ctx.moveTo(12, -30);
+      ctx.quadraticCurveTo(22, -26 + open * 16, 28, -30);
+      ctx.closePath();
+      ctx.fillStyle = '#d9480f';
+      ctx.fill();
+      ctx.lineWidth = 2.6;
+      ctx.strokeStyle = '#7c2d12';
+      ctx.stroke();
+    }
+    // Upper curved golden beak
+    ctx.beginPath();
+    ctx.moveTo(10, -34);
+    ctx.quadraticCurveTo(24, -40, 34, -29);
+    ctx.quadraticCurveTo(22, -25, 10, -30);
+    ctx.closePath();
+    ctx.fillStyle = '#ffc800';
+    ctx.fill();
+    ctx.lineWidth = 2.8;
+    ctx.strokeStyle = '#9a5b00';
+    ctx.stroke();
+
+    ctx.restore();
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    t += dt;
+
+    // 1. Compute target pose & smoothly blend (Rive-style state transitions)
+    const target = computeTargetPose(t);
+    const blend = Math.min(1, dt * 11);
+    for (const k in cur) {
+      cur[k] = lerp(cur[k], target[k], blend);
+    }
+
+    // 2. Update spring physics for scarf & feather tuft
+    const bodyVelY = (cur.bodyY - prevBodyY) / Math.max(dt, 0.008);
+    prevBodyY = cur.bodyY;
+    const scarfTarget = (mode === 'run' || mode === 'fly' ? -0.35 : 0.05) + bodyVelY * 0.0016 + Math.sin(t * (mode === 'fly' ? 18 : 7)) * 0.14;
+    scarfSpring.vel += ((scarfTarget - scarfSpring.angle) * 140 - scarfSpring.vel * 11) * dt;
+    scarfSpring.angle += scarfSpring.vel * dt;
+
+    const tuftTarget = -cur.bodyRot * 0.7 - bodyVelY * 0.0012;
+    tuftSpring.vel += ((tuftTarget - tuftSpring.angle) * 180 - tuftSpring.vel * 12) * dt;
+    tuftSpring.angle += tuftSpring.vel * dt;
+
+    // 3. Background & Environment
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    if (cur.skyBlend > 0.02) {
+      bgGrad.addColorStop(0, '#0d2e4d');
+      bgGrad.addColorStop(1, '#1a4f73');
+    } else {
+      bgGrad.addColorStop(0, '#16262f');
+      bgGrad.addColorStop(1, '#101a20');
+    }
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Sunburst (Happy)
+    if (cur.sunburstAlpha > 0.01) {
+      ctx.save();
+      ctx.translate(W / 2, H * 0.48);
+      ctx.rotate(t * 0.35);
+      ctx.fillStyle = `rgba(255, 200, 0, ${cur.sunburstAlpha})`;
+      for (let i = 0; i < 12; i++) {
+        ctx.rotate(Math.PI / 6);
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(-16, -240); ctx.lineTo(16, -240); ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Drifting Clouds (Fly)
+    if (cur.skyBlend > 0.05) {
+      ctx.save();
+      ctx.globalAlpha = cur.skyBlend * 0.22;
+      ctx.fillStyle = '#ffffff';
+      for (const cl of clouds) {
+        cl.x -= cl.sp * dt;
+        if (cl.x + cl.w < -20) cl.x = W + 30;
+        ctx.beginPath();
+        ctx.roundRect(cl.x, cl.y, cl.w, cl.h, cl.h / 2);
+        ctx.arc(cl.x + cl.w * 0.32, cl.y, cl.h * 0.55, 0, Math.PI * 2);
+        ctx.arc(cl.x + cl.w * 0.62, cl.y - 3, cl.h * 0.68, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Wind Speed Lines (Run & Fly)
+    if (mode === 'run' || mode === 'fly') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,255,255,0.34)';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      for (const sl of speedLines) {
+        sl.x -= sl.sp * dt;
+        if (sl.x + sl.len < 0) sl.x = W + 40;
+        ctx.beginPath(); ctx.moveTo(sl.x, sl.y); ctx.lineTo(sl.x + sl.len, sl.y); ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Ground Plane & Scrolling Road Dashes
+    const groundY = 334;
+    ctx.fillStyle = '#111b21';
+    ctx.fillRect(0, groundY, W, H - groundY);
+    ctx.strokeStyle = '#2d4452';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, groundY); ctx.lineTo(W, groundY); ctx.stroke();
+
+    if (mode === 'walk' || mode === 'run') {
+      roadOffset = (roadOffset + (mode === 'run' ? 280 : 120) * dt) % 56;
+      ctx.strokeStyle = '#3c5a6b';
+      ctx.lineWidth = 4;
+      ctx.setLineDash([26, 30]);
+      ctx.lineDashOffset = roadOffset;
+      ctx.beginPath(); ctx.moveTo(0, groundY + 18); ctx.lineTo(W, groundY + 18); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Dust puffs (Run)
+    if (mode === 'run') {
+      dustTimer += dt;
+      if (dustTimer > 0.14) {
+        dustTimer = 0;
+        dust.push({ x: W / 2 - 20, y: groundY - 4, vx: -130 - Math.random() * 50, vy: -22 - Math.random() * 18, r: 7, life: 1 });
+      }
+    }
+    for (let i = dust.length - 1; i >= 0; i--) {
+      const d = dust[i];
+      d.x += d.vx * dt; d.y += d.vy * dt; d.r += 16 * dt; d.life -= dt * 2.2;
+      if (d.life <= 0) { dust.splice(i, 1); continue; }
+      ctx.fillStyle = `rgba(203, 213, 225, ${d.life * 0.45})`;
+      ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Grounded Contact Shadow
+    const liftFactor = Math.max(0.4, 1 + cur.bodyY * 0.0065);
+    ctx.fillStyle = `rgba(0, 0, 0, ${0.46 * liftFactor})`;
+    ctx.beginPath();
+    ctx.ellipse(W / 2, groundY + 3, 56 * liftFactor * cur.sx, 10 * liftFactor, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // =========================================================================
+    // DRAW HIERARCHICAL PROCEDURAL SKELETAL MASCOT (facing RIGHT +X)
+    // =========================================================================
+    const rootX = W / 2;
+    const rootY = 250 + cur.bodyY;
+
+    ctx.save();
+    ctx.translate(rootX, rootY);
+    ctx.scale(cur.sx, cur.sy);
+    ctx.rotate(cur.bodyRot);
+
+    // 1. Tail Feathers (behind body)
+    ctx.save();
+    ctx.translate(-38, 28);
+    ctx.rotate(cur.tailRot);
+    drawTail();
+    ctx.restore();
+
+    // 2. Back Wing (far side, +X right)
+    ctx.save();
+    ctx.translate(34, -22);
+    ctx.rotate(cur.bWingRot);
+    drawWing(true);
+    ctx.restore();
+
+    // 3. Back Leg (far side)
+    ctx.save();
+    ctx.translate(14, 46 - cur.bLegLift);
+    ctx.rotate(cur.bLegRot);
+    drawLeg(true);
+    ctx.restore();
+
+    // 4. Front Leg (near side)
+    ctx.save();
+    ctx.translate(-12, 48 - cur.fLegLift);
+    ctx.rotate(cur.fLegRot);
+    drawLeg(false);
+    ctx.restore();
+
+    // 5. Scarf Tail (spring physics, trailing left)
+    ctx.save();
+    ctx.translate(-36, -42);
+    drawScarfTail(scarfSpring.angle);
+    ctx.restore();
+
+    // 6. Torso & Belly & Collar
+    drawTorso();
+
+    // 7. Head + Cursor-Tracking Eyes + Spring Feather Crest
+    ctx.save();
+    ctx.translate(2, -52);
+    ctx.rotate(cur.headRot);
+    drawHead(rootX + 2, rootY - 52, t);
+    ctx.restore();
+
+    // 8. Front Wing (near side, -X left)
+    ctx.save();
+    ctx.translate(-26, -18);
+    ctx.rotate(cur.fWingRot);
+    drawWing(false);
+    ctx.restore();
+
+    ctx.restore(); // end puppet root
+
+    // Happy Confetti Burst Particles
+    if (mode === 'happy') {
+      happyBurstTimer += dt;
+      if (happyBurstTimer > 1.28) {
+        happyBurstTimer = 0;
+        spawnConfettiBurst();
+      }
+    }
+    for (let i = confetti.length - 1; i >= 0; i--) {
+      const c = confetti[i];
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+      c.vy += 320 * dt; // gravity
+      c.rot += c.vrot * dt;
+      c.life -= dt * 0.72;
+      if (c.life <= 0) { confetti.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, c.life * 1.4);
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.rot);
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.size / 2, -c.size / 3, c.size, c.size * 0.65);
+      ctx.restore();
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

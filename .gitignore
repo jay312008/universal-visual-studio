@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+.turbo/
+*.db
+*.db-wal
+*.db-shm
+.studio-data/
+.studio-live-data/
+.studio-cloud-data/
+coverage/
+.env
+.env.local

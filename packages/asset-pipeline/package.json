@@ -1,0 +1,22 @@
+{
+  "name": "@studio/asset-pipeline",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@studio/core": "workspace:*",
+    "@studio/raster-engine": "workspace:*",
+    "@studio/shared-types": "workspace:*",
+    "@studio/three-dimensional-engine": "workspace:*"
+  }
+}

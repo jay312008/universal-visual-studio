@@ -1,0 +1,31 @@
+{
+  "name": "@studio/local-runtime",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "@studio/agent-protocol": "workspace:*",
+    "@studio/ai-orchestrator": "workspace:*",
+    "@studio/animation-engine": "workspace:*",
+    "@studio/character-engine": "workspace:*",
+    "@studio/core": "workspace:*",
+    "@studio/engine-adapters": "workspace:*",
+    "@studio/export-engine": "workspace:*",
+    "@studio/scene-engine": "workspace:*",
+    "@studio/shared-types": "workspace:*",
+    "@studio/three-dimensional-engine": "workspace:*",
+    "@studio/vector-engine": "workspace:*",
+    "@studio/web-motion-engine": "workspace:*",
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0"
+  }
+}
