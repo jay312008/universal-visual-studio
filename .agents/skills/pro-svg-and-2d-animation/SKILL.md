@@ -8,9 +8,40 @@ Use this skill whenever the user asks for high-craft SVG animations, animated ma
 
 ---
 
-## PART 1 — Choosing the Right Engine (Decision Matrix)
+## PART 1 — Character Facing Angle & Camera View Matrix (Plan This FIRST!)
 
-Before writing a single line of code or generating an image, pick the right rendering method for the job:
+Real animation studios never guess the facing angle. The angle of the generated artwork MUST match the animations you plan to run:
+
+| Animation Type / Use Case | Required Facing Angle | Why Professionals Choose This Angle |
+| --- | --- | --- |
+| **All-purpose app mascot (Walk + Run + Fly + Happy + Wave)** | **3/4 Front-Right View (~45° facing `+X`)** | **The #1 Duolingo / Spine2D sweet spot**: shows BOTH eyes and full facial expression while preserving clear near/far limb separation for striding, running, and flapping. Mirror with `scaleX(-1)` for leftward travel. |
+| **Precision side-scroller Walk / Run / Sprint / Jump / Parkour** | **Pure Side Profile (90° facing `+X`)** | Maximum silhouette clarity for knee bend, heel-strike, toe push-off, and contralateral arm swing. |
+| **Talking / Lip-Sync, Video Call, Greeting, Lesson Complete, UI Reactions (Happy / Oops)** | **Front View (0°, facing camera)** or **Slight 3/4 Front** | Maximizes eye contact, eyebrow arcs, and 20+ viseme mouth shapes. **Never** use a flat front view for side-scrolling walks — it flattens the stride and looks unnatural. |
+| **Climbing, Walking Away, Top-Down / RPG 4- or 8-Direction** | **Multi-Angle Rig Set (Front / 3/4 Front / Side / 3/4 Back / Back)** | Per Spine2D studio practice, a front walk requires completely different mechanics than a side walk; build separate angle attachment sets (S, SE, E, NE, N) and mirror West. |
+| **2D-to-3D Modeling / Blender / Three.js Character** | **Orthographic Front + Side (+ Back) in Neutral A-Pose / T-Pose** | Limbs separated from torso with neutral pose prevents mesh welding and gives clean rigging topology. |
+
+**Directional World Rule**: If the character faces **RIGHT (`+X`)**, all parallax environment motion (road dashes, clouds, wind speed lines, running dust puffs) MUST scroll **LEFT (`-X`)**.
+
+---
+
+## PART 2 — Verified Industry Proof: How Real Studios Do It
+
+This workflow is directly grounded in documented production practices from leading 2D animation studios:
+
+1. **Esoteric Software (Spine2D) — *"How to cut your assets for animation"* (2025, `esotericsoftware.com/blog/How-to-cut-your-assets-for-animation`)**:
+   - **Draw the hidden parts of assets**: Always paint the full silhouette of the torso, shoulders, and hips hidden underneath overlapping limbs so rotating a limb never reveals a hole.
+   - **Rounded ends on every joint**: Every limb (shoulder, elbow, hip, knee, tail base) must have a smooth circular/rounded cap so rotating 45°–70° never exposes sharp corners or hard scissor seams.
+   - **Straight images bend better**: Draw modular limbs straight (vertical/aligned) rather than diagonally on the parts sheet so rotation pivots and mesh deformations stay clean.
+   - **Front and back on separate layers**: Separate near and far limbs into distinct draw-order slots (and darken back limbs to ~78% brightness for instant 2.5D depth).
+   - **Separate/sandwiched outlines for extreme bends**: Keep outlines clean around joint overlaps so lineart doesn't break during high-angle articulation.
+2. **Duolingo Engineering Blog — *"How Duolingo Animates Its World Characters"* (`blog.duolingo.com/world-character-visemes/`) & Rive Case Study (`rive.app/blog/duolingo-s-ai-powered-video-call-brings-lily-to-life`)**:
+   - **Layered State Machines**: Duolingo runs **multiple animation layers simultaneously** inside a state machine — a body-pose layer (`Idle`, `Walk`, `Celebrate`, `Oops`), an independent **eye-blink / eyebrow / head-nod idle layer**, and a separate **mouth / viseme layer** (20+ mouth shapes synced to audio/state).
+   - **Smooth State Blending**: Transitions cross-fade (`lerp`) bone transforms smoothly between states instead of snapping abruptly.
+   - **Compact Real-Time Runtimes over Heavy Video**: Interactive vector/canvas/rig runtimes react instantaneously to user clicks, hover, and cursor movement at a fraction of MP4/GIF file size.
+
+---
+
+## PART 3 — Choosing the Right Engine (Decision Matrix)
 
 | Goal / Use Case | Best Method | Why Professionals Choose It |
 | --- | --- | --- |
@@ -22,99 +53,48 @@ Before writing a single line of code or generating an image, pick the right rend
 
 ---
 
-## PART 2 — The Planned Modular Parts-Sheet Method (And WHY Every Decision Matters)
+## PART 4 — The Planned Modular Parts-Sheet Method (Step-by-Step + Why)
 
-When animating an illustrated character, animal, robot, or articulated object from generated artwork, **NEVER** generate a single merged front-facing pose and try to cut limbs out afterward. That causes wrong facing direction, visible hard scissor seams, and holes in the torso when limbs lift.
+**NEVER** generate a single merged character pose and try to slice overlapping limbs afterward. Follow these exact steps for **any** subject (humanoid, bird, quadruped, robot, vehicle, plant):
 
-Instead, follow these exact engineering steps — they apply to **any** subject (humanoid, bird, quadruped, robot, vehicle, plant):
-
-### Decision 1: Plan Facing Direction & World Motion FIRST
-- Pick a consistent **3/4 side profile facing RIGHT (`+X`)** for characters that walk, run, or fly.
-- **Why**: Eyes, mouth/beak, torso, and feet must face the exact direction of travel. Everything in the environment (scrolling road dashes, drifting clouds, wind speed lines, running dust puffs) MUST move **LEFT (`-X`)** to match rightward motion.
-
-### Decision 2: Generate a Purpose-Built Modular Sprite Parts Sheet
-- Call `generate_image` (4:3 aspect ratio) on a **pure solid `#FFFFFF` white background** with **wide empty gaps between every piece**, NO text, NO labels, NO grid lines, NO ground shadows.
-- Request **completely separated, non-overlapping modular pieces with smooth rounded ball-joint caps**:
-  - *Humanoid / Bird / Mascot*: (1) Head facing right, (2) Plump Torso with collar/neck peg and NO limbs attached, (3) Complete Wing/Arm with rounded shoulder cap, (4) Complete Leg + Shoe/Foot pointing right with rounded hip cap, (5) Tail/Cape/Accessory with rounded base.
-  - *Quadruped / Creature*: Head, Torso, Front Leg, Back Leg, Tail, Ear/Wing.
-  - *Machine / Vehicle / Object*: Chassis/Body, Wheel/Propeller/Arm, Turret/Lid/Attachment.
-- **Why**: Every part gets 100% artist-drawn ink outlines and rounded joint ends. Rotating a limb 60° never exposes a flat cut or leaves a gap in the torso.
-
-### Decision 3: Border BFS Flood-Fill Alpha Cutout (Never Global White Removal!)
-- Extract parts with Python (`PIL`) using a **border BFS flood-fill** from the image edges (`min(r,g,b) >= 234` and `max-min <= 16`).
-- **Why**: Global white thresholding punches transparent holes through white eye sclera, catchlights, teeth, and white sneaker soles! Border flood-fill removes ONLY the exterior background.
-- **Edge Fringe Cleanup**: On pixels directly adjacent to background with luminance > 220, softly attenuate alpha so zero white halo appears on dark backgrounds.
-
-### Decision 4: Depth-Shaded Back Limbs & Proper Z-Order
-- Duplicate the wing/arm and leg parts and darken them to **~78% brightness** (`ImageEnhance.Brightness`) for the far-side limbs.
-- Layer order (back → front):
-  `Tail (z:1)` → `Back Wing/Arm (z:2)` → `Back Leg (z:2)` → `Front Leg (z:3)` → `Torso (z:4)` → `Head + Eyes Overlay (z:5)` → `Front Wing/Arm (z:6)`.
-- **Why**: Instant 2.5D silhouette readability; tucking hip ball-joints slightly behind the torso curve hides joint seams completely.
-- Always composite a static `assembled_check.png` and inspect it with `view_file` **before** writing animation CSS/JS.
-
-### Decision 5: Locked Joint Pivots (The #1 SVG/CSS Bug to Avoid!)
-- **NEVER** mix `transform-origin: X Y` AND `transform: translate(X, Y) rotate(deg)` inside the same SVG CSS `@keyframes` — CSS applies the translate relative to the origin, causing limbs to detach and orbit off the body!
-- **Correct Pattern**:
-  - In **SVG**: Use a static outer `<g transform="translate(pivotX, pivotY)">` for position, and an inner `<g class="anim-bone" style="transform-origin: 0px 0px">` that ONLY animates `rotate(deg)`.
-  - In **DOM/CSS**: Position each bone with static `left`/`top`, set `transform-origin` to the rounded ball-joint cap percentage (e.g. `78% 18%`), and animate `rotate(deg)` (plus small swing-phase foot lift `translateY`).
-
-### Decision 6: Anatomically Grounded Kinematics
-- **Joint limits**: Knees bend **backward only** (`+deg` when facing right); elbows bend **forward only** (`-deg` when facing right).
-- **Ground contact**: Compute stance hip height mathematically from leg reach (`rootY + L1*cos(thigh) + L2*cos(thigh+shin) = groundY`) so feet stay planted on Contact, Down, Passing, and Push-off without sinking into the road or floating in mid-air.
-- **Contralateral swing**: When the front leg swings forward, the front arm/wing swings backward.
-- **Stage headroom**: Give the stage enough top padding (`>= 390px` height) so ears/hats never clip at jump or fly apex.
-
-### Decision 7: Crisp Snapping Eye Blinks & Expressions
-- Measure exact eye centers `(cx, cy, rx, ry)` directly from `head.png` via PIL white-sclera clustering.
-- Mount the eye overlay **inside** the head container so blinks move locked to head nods/tilts.
-- Use **snapping keyframes** (`0%,90%,96%,100% { opacity: 0 } 91%,95% { opacity: 1 }`) — never slow opacity fades, which cause ugly semi-transparent double-eye ghosting.
+1. **Plan Facing Angle & Parts List First**: Pick the exact angle from Part 1 (usually **3/4 Front-Right** for mascots) and list every independent moving part.
+2. **Generate a Non-Overlapping Modular Sprite Parts Sheet (`generate_image`, 4:3)**:
+   - Pure solid `#FFFFFF` white background, wide empty gaps between every piece, NO text, NO labels, NO grid lines, NO ground shadows.
+   - Every piece drawn **straight** with **smooth rounded ball-joint caps** (following Spine2D's official rules): e.g., (1) Head facing right, (2) Plump Torso with collar & NO limbs attached, (3) Complete Wing/Arm with rounded shoulder cap, (4) Complete Leg + Shoe pointing right with rounded hip cap, (5) Tail/Cape with rounded base.
+3. **Border BFS Flood-Fill Alpha Cutout (Never Global White Removal!)**:
+   - Flood-fill ONLY from the image borders (`min(r,g,b) >= 234`, `max-min <= 16`) so interior white eye sclera, catchlights, teeth, and sneaker soles stay 100% solid opaque.
+   - Softly attenuate pixels adjacent to background with luminance > 220 to eliminate white halos on dark stages.
+4. **Depth-Shaded Back Limbs & Assembly Check**:
+   - Create `back_wing` / `back_leg` copies at ~78% brightness.
+   - Depth order (back → front): `Tail (z:1)` → `Back Wing/Arm (z:2)` → `Back Leg (z:2)` → `Front Leg (z:3)` → `Torso (z:4)` → `Head + Eyes Overlay (z:5)` → `Front Wing/Arm (z:6)`.
+   - Composite a static `assembled_check.png` and inspect it with `view_file` **before** animating.
+5. **Locked Joint Pivots (Avoid the #1 SVG/CSS Detachment Bug!)**:
+   - **NEVER** mix `transform-origin: X Y` and `transform: translate(X, Y) rotate(deg)` inside the same SVG CSS `@keyframes` — limbs will detach and orbit wildly!
+   - **Correct SVG pattern**: Outer static `<g transform="translate(px, py)">` + inner `<g class="rot" style="transform-origin: 0px 0px">` that ONLY rotates.
+   - **Correct DOM/CSS pattern**: Static `left`/`top` positioning + `transform-origin` on the rounded ball-joint cap + `rotate(deg)`.
+6. **Grounded Kinematics & Crisp Snapping Expressions**:
+   - Knees bend backward only (`+deg` facing right); elbows bend forward only (`-deg` facing right).
+   - Compute hip height mathematically from stance leg geometry (`rootY + L1*cos(thigh) + L2*cos(thigh+shin) = groundY`) so feet stay planted across Contact, Down, Passing, and Push-off.
+   - Give the stage `>= 390px` vertical headroom so ears/hats never clip at jump apex.
+   - Measure exact eye centers `(cx, cy, rx, ry)` on `head.png`, mount eyelids **inside** the head container, and use **snapping keyframes** (`0%,90%,96%,100% { opacity:0 } 91%,95% { opacity:1 }`) to prevent semi-transparent double-eye ghosting.
 
 ---
 
-## PART 3 — All 7 Professional SVG Animation Archetypes (How Pros Handle Each)
+## PART 5 — All 7 Professional SVG Animation Archetypes
 
-### 1. Modular Puppet / Cutout SVG (Characters & Mascots)
-- Embed clean modular parts via `<image href="data:image/png;base64,..." />` or vector `<g>` groups inside nested pivot `<g transform="translate(px,py)"><g class="rot">...</g></g>`.
-- Add secondary follow-through (slightly delayed phase on head, tail, scarf, or ears) and dynamic ground shadow synced to vertical height.
-
-### 2. Pure Vector Skeletal & Editorial Character SVG
-- Build characters from clean geometric `<path>`, `<circle>`, `<rect rx>`, and `<defs>` gradients for ultra-small (<15 KB) standalone `.svg` files.
-- Use classic 8-pose walk cycles (Contact → Down → Passing → Up × 2) with locked nested `<g>` pivots and CSS `@keyframes` inside `<style>`.
-
-### 3. Seamless Looping Waves, Liquids & Ambient Backgrounds
-- **Pro trick**: Draw a **double-width (`2 * viewBoxWidth`) periodic sine wave** (`M 0 ...` across `2W` with an integer number of wave cycles), then animate `transform: translateX(0)` → `translateX(-W)` with `linear infinite`.
-- Layer 3–4 waves with different depths, opacities, stroke highlights, and alternating speeds/directions for rich parallax water.
-
-### 4. Stroke Line-Draw Reveals (Logos, Signatures, Architecture, Technical Diagrams)
-- Measure each `<path>`'s exact length (`path.getTotalLength()`, or set `pathLength="100"` in SVG 2!).
-- Set `stroke-dasharray: 100; stroke-dashoffset: 100;` and animate `stroke-dashoffset: 0` with staggered `animation-delay` and `cubic-bezier(0.22, 1, 0.36, 1)` easing.
-- Fade in fills (`fill-opacity: 0 → 1`) right after strokes complete for a signature studio logo reveal.
-
-### 5. Shape Morphing (UI Icon Transitions, Loaders, Organic Blobs)
-- Ensure start and end `<path d="...">` strings have the **exact same number and type of path commands** (e.g. all cubic Beziers `C` with identical anchor counts).
-- Animate via SMIL `<animate attributeName="d" dur="0.6s" values="pathA;pathB;pathA" repeatCount="indefinite" />` or JS cubic-bezier interpolation.
-
-### 6. Clip-Path & Mask Reveals (Liquid Progress, Spotlights, Curtain Wipes)
-- Define `<clipPath id="reveal">` or `<mask id="fade">` inside `<defs>`, apply `clip-path="url(#reveal)"` to artwork, and animate the clip `<rect>` / `<circle>` / `<path>` inside `<defs>`.
-- Ideal for filling bottles/badges with animated waves, circular progress rings, and crisp text wipes.
-
-### 7. Interactive UI Micro-Interactions & Accessibility
-- Use `cubic-bezier(0.34, 1.56, 0.64, 1)` for playful spring overshoot on hover/click toggles, checkmarks, hearts, and streak flames.
-- Keep `transform-box: fill-box; transform-origin: center;` on standalone UI icons.
-- **Always include** `@media (prefers-reduced-motion: reduce)` to gracefully pause or simplify motion for motion-sensitive users.
+1. **Modular Puppet / Cutout SVG**: `<image>` or `<g>` parts inside locked nested `<g>` bone pivots with secondary follow-through and synced ground shadow.
+2. **Pure Vector Skeletal SVG**: Lightweight (<15 KB) geometric `<path>`/`<circle>`/`<rect>` rigs with 8-pose walk cycles and embedded `<style>` `@keyframes`.
+3. **Seamless Looping Waves & Liquids**: Double-width (`2 * viewBoxWidth`) periodic sine `<path>` translated `0 → -W` (`linear infinite`) across 3–4 parallax layers.
+4. **Stroke Line-Draw Reveals (Logos & Diagrams)**: `pathLength="100"` (or `getTotalLength()`), `stroke-dasharray: 100`, animate `stroke-dashoffset: 100 → 0` with staggered delays, then fade in fills.
+5. **Shape Morphing (UI Icons & Blobs)**: Match exact path command counts/types between start and end `d` strings; animate with SMIL `<animate attributeName="d">` or JS interpolation.
+6. **Clip-Path & Mask Reveals**: Animate `<rect>`/`<circle>`/`<path>` inside `<defs><clipPath>` or `<mask>` for liquid fills, spotlights, and progress rings.
+7. **Interactive UI Micro-Interactions & Accessibility**: Spring overshoot `cubic-bezier(0.34, 1.56, 0.64, 1)`, `transform-box: fill-box; transform-origin: center;`, and mandatory `@media (prefers-reduced-motion: reduce)`.
 
 ---
 
-## PART 4 — Mandatory Browser Visual QA Checklist (Never Skip!)
+## PART 6 — Mandatory Browser Visual QA Checklist
 
-Before delivering ANY animation to the user:
-1. Render it live in the browser (`browser` subagent) and inspect **every state/mode**.
-2. Capture screenshots and inspect them directly with `view_file`.
-3. Verify:
-   - Zero detached or orbiting limbs
-   - Zero white halos / fringes / hard cut seams
-   - Consistent facing direction vs. scrolling environment
-   - Feet grounded cleanly (no sinking or unintended floating)
-   - Zero ear/hat/text clipping at stage edges
-   - Crisp eye blinks (no ghosting) and working interactive buttons
-4. Fix any visual flaw immediately and re-verify before showing the final result.
+Before delivering ANY animation:
+1. Render live in the browser (`browser` subagent) and test **every state/mode**.
+2. Inspect captured screenshots directly with `view_file`.
+3. Verify: zero detached limbs, zero white fringes/seams, consistent facing direction vs. scrolling world, grounded feet (no sinking or floating), zero top-edge clipping, crisp snapping eye blinks, and working controls. Fix flaws and re-verify before sending.
